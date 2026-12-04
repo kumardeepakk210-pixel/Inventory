@@ -748,6 +748,54 @@
             return res.data || [];
         }
 
+        // ==============================================================================
+        // DYNAMIC PROMO CODES MANAGEMENT (Verified Admin)
+        // ==============================================================================
+
+        async getPromoCodes(params = {}) {
+            return await this.get('/admin/promo-codes', params);
+        }
+
+        async getPromoCode(id) {
+            const res = await this.get(`/admin/promo-codes/${encodeURIComponent(id)}`);
+            return res.data;
+        }
+
+        async createPromoCode(payload) {
+            return await this.post('/admin/promo-codes', payload);
+        }
+
+        async updatePromoCode(id, payload) {
+            return await this.patch(`/admin/promo-codes/${encodeURIComponent(id)}`, payload);
+        }
+
+        async updatePromoCodeStatus(id, isActive) {
+            return await this.patch(`/admin/promo-codes/${encodeURIComponent(id)}/status`, { is_active: Boolean(isActive) });
+        }
+
+        async searchPromoCustomers(search = '', limit = 25) {
+            const res = await this.get('/admin/promo-codes/customers', { search, limit });
+            return res.data || [];
+        }
+
+        async getPromoInvites(id) {
+            return await this.get(`/admin/promo-codes/${encodeURIComponent(id)}/invites`);
+        }
+
+        async addPromoInvites(id, customerIds) {
+            return await this.post(`/admin/promo-codes/${encodeURIComponent(id)}/invites`, {
+                customer_ids: Array.isArray(customerIds) ? customerIds : [customerIds]
+            });
+        }
+
+        async revokePromoInvite(id, customerId) {
+            return await this.delete(`/admin/promo-codes/${encodeURIComponent(id)}/invites/${encodeURIComponent(customerId)}`);
+        }
+
+        async getPromoAnalytics(id) {
+            return await this.get(`/admin/promo-codes/${encodeURIComponent(id)}/analytics`);
+        }
+
         async getCategories() {
             const res = await this.get('/categories');
             return res.data || [];

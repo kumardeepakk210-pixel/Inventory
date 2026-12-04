@@ -20,6 +20,7 @@
     </script>
     <script src="config.js" onerror="window.wishriteConfigLoadError = true;"></script>
     <script src="js/api-client.js"></script>
+    <script src="js/promo-codes.js"></script>
 
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
@@ -3994,6 +3995,11 @@
                         <span class="text-lg">🎉</span> <span class="nav-text truncate font-semibold">Occasion
                             Collection</span>
                     </button>
+                    <button onclick="navigate('promo-codes')" id="nav-promo-codes"
+                        class="nav-btn w-full flex items-center gap-3 hover:bg-slate-800 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors"
+                        data-target="promo-codes">
+                        <span class="text-lg">🏷️</span> <span class="nav-text truncate font-semibold">Promo Codes</span>
+                    </button>
                     <button onclick="navigate('sales-dashboard')" id="nav-sales-dash"
                         class="nav-btn w-full flex items-center gap-3 hover:bg-slate-800 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors"
                         data-target="sales-dashboard">
@@ -6390,6 +6396,408 @@
                     </div>
                 </div>
 
+                <!-- DYNAMIC PROMO CODES MANAGEMENT -->
+                <div id="promo-codes" class="page space-y-6">
+                    <!-- Header -->
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-extrabold uppercase tracking-[0.2em] text-[#5E3435]">WISHRITE PROMOTIONS</span>
+                                <span class="h-1.5 w-1.5 rounded-full bg-[#5E3435]"></span>
+                                <span class="text-xs font-semibold text-slate-400">Admin Control Center</span>
+                            </div>
+                            <h1 class="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
+                                Promo Codes Management
+                            </h1>
+                            <p class="text-slate-500 mt-1 text-xs md:text-sm">
+                                Configure public, hidden manual-entry, and invite-only promotions connected directly to Supabase.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <button type="button" onclick="loadPromoCodesDashboard()"
+                                class="px-3.5 py-2.5 text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                                <span>🔄</span> <span>Refresh</span>
+                            </button>
+                            <button type="button" onclick="openPromoCreateModal()"
+                                class="bg-[#5E3435] hover:bg-[#482728] text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5">
+                                <span>+</span> <span>Create Promo Code</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Alerts -->
+                    <div id="promo-schema-warning" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+                        Schema notice: <code>show_in_storefront</code> column is not present on <code>public.promo_codes</code>; storefront visibility is using compatibility defaults.
+                    </div>
+                    <div id="promo-error-banner" class="hidden p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
+
+                    <!-- 6 Real-Data KPI Summary Cards -->
+                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Total Promo Codes</div>
+                            <div id="promo-kpi-total" class="text-2xl font-black text-slate-900 mt-1">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-emerald-200/80 shadow-xs">
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Active Promo Codes</div>
+                            <div id="promo-kpi-active" class="text-2xl font-black text-emerald-700 mt-1">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-sky-200/80 shadow-xs">
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-sky-700">Scheduled Promo Codes</div>
+                            <div id="promo-kpi-scheduled" class="text-2xl font-black text-sky-700 mt-1">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-amber-200/80 shadow-xs">
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">Expired Promo Codes</div>
+                            <div id="promo-kpi-expired" class="text-2xl font-black text-amber-700 mt-1">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-indigo-200/80 shadow-xs">
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">Total Redeemed</div>
+                            <div id="promo-kpi-redeemed" class="text-2xl font-black text-indigo-700 mt-1">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-rose-200/80 shadow-xs">
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#5E3435]">Total Discount Given</div>
+                            <div id="promo-kpi-discount" class="text-2xl font-black text-[#5E3435] mt-1">₹0</div>
+                        </div>
+                    </div>
+
+                    <!-- Search, Filters & Sort Controls -->
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                        <div class="sm:col-span-2 lg:col-span-1">
+                            <input type="text" id="promo-filter-search" oninput="applyPromoFilters()" placeholder="Search code or description..."
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-[#5E3435]">
+                        </div>
+                        <select id="promo-filter-status" onchange="applyPromoFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none">
+                            <option value="all">Status: All</option>
+                            <option value="active">Active</option>
+                            <option value="scheduled">Scheduled</option>
+                            <option value="expired">Expired</option>
+                            <option value="disabled">Disabled</option>
+                            <option value="usage limit reached">Usage Limit Reached</option>
+                        </select>
+                        <select id="promo-filter-discount-type" onchange="applyPromoFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none">
+                            <option value="all">Discount Type: All</option>
+                            <option value="percentage">Percentage (%)</option>
+                            <option value="fixed_amount">Fixed Amount (₹)</option>
+                            <option value="free_shipping">Free Shipping</option>
+                        </select>
+                        <select id="promo-filter-visibility" onchange="applyPromoFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none">
+                            <option value="all">Visibility: All</option>
+                            <option value="public">Public</option>
+                            <option value="invite_only">Invite Only</option>
+                        </select>
+                        <select id="promo-filter-storefront" onchange="applyPromoFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none">
+                            <option value="all">Storefront: All</option>
+                            <option value="true">Show in Available Coupons</option>
+                            <option value="false">Hidden from Available Coupons</option>
+                        </select>
+                        <select id="promo-sort" onchange="applyPromoFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none">
+                            <option value="created_at:desc">Sort: Newest Created</option>
+                            <option value="created_at:asc">Sort: Oldest Created</option>
+                            <option value="discount_value:desc">Sort: Highest Discount</option>
+                            <option value="discount_value:asc">Sort: Lowest Discount</option>
+                        </select>
+                    </div>
+
+                    <!-- Desktop Table Listing -->
+                    <div class="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500 tracking-wider">
+                                        <th class="py-3.5 px-3">Promo Code</th>
+                                        <th class="py-3.5 px-3">Description</th>
+                                        <th class="py-3.5 px-3">Discount</th>
+                                        <th class="py-3.5 px-3">Visibility</th>
+                                        <th class="py-3.5 px-3">Storefront Display</th>
+                                        <th class="py-3.5 px-3">Min Order</th>
+                                        <th class="py-3.5 px-3">Usage</th>
+                                        <th class="py-3.5 px-3">Validity</th>
+                                        <th class="py-3.5 px-3">Status</th>
+                                        <th class="py-3.5 px-3 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="promo-codes-tbody" class="divide-y divide-slate-100 text-xs">
+                                    <tr><td colspan="10" class="py-10 text-center text-slate-400">Open Promo Codes to load database records...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Responsive Card Listing -->
+                    <div id="promo-codes-mobile-list" class="md:hidden space-y-3"></div>
+
+                    <!-- Pagination Bar -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3 rounded-2xl border border-slate-200/80 text-xs">
+                        <span id="promo-pagination-info" class="text-slate-500 font-medium">Showing 0 promo codes</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="promo-prev-page" onclick="changePromoPage(-1)"
+                                class="px-3 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">← Prev</button>
+                            <button type="button" id="promo-next-page" onclick="changePromoPage(1)"
+                                class="px-3 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">Next →</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CREATE / EDIT PROMO CODE MODAL -->
+                <div id="promo-form-modal" class="hidden fixed inset-0 bg-slate-900/80 z-[90] flex items-center justify-center p-4 overflow-y-auto">
+                    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6 space-y-5 my-auto">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h3 id="promo-modal-title" class="font-extrabold text-slate-900 text-lg">Create New Promo Code</h3>
+                            <button type="button" onclick="closePromoFormModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">✕</button>
+                        </div>
+
+                        <div id="promo-form-error" class="hidden p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-semibold"></div>
+
+                        <form onsubmit="submitPromoForm(event)" class="space-y-5">
+                            <!-- Basic Information -->
+                            <div class="space-y-3">
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">Basic Information</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Promo Code <span class="text-rose-500">*</span></label>
+                                        <input type="text" id="promo-f-code" required placeholder="e.g. FESTIVE20"
+                                            class="w-full uppercase font-mono font-bold px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:bg-white focus:border-[#5E3435]">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Visibility</label>
+                                        <select id="promo-f-visibility" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none">
+                                            <option value="public">Public</option>
+                                            <option value="invite_only">Invite Only</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Storefront Display</label>
+                                        <select id="promo-f-show-in-storefront" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none">
+                                            <option value="true">Show in Available Coupons</option>
+                                            <option value="false">Hidden from Available Coupons (Manual Checkout Entry)</option>
+                                        </select>
+                                        <p class="text-[10px] text-slate-400 mt-1">Hidden public promos stay redeemable when typed manually at checkout.</p>
+                                    </div>
+                                    <div class="flex items-center pt-5">
+                                        <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                                            <input type="checkbox" id="promo-f-is-active" checked class="w-4 h-4 rounded text-[#5E3435]">
+                                            <span>Promo Active (Enabled)</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 mb-1">Description</label>
+                                    <textarea id="promo-f-description" rows="2" placeholder="Customer-facing or admin description..."
+                                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:bg-white focus:border-[#5E3435]"></textarea>
+                                </div>
+                            </div>
+
+                            <!-- Discount Configuration -->
+                            <div class="space-y-3">
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">Discount Configuration</h4>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Discount Type</label>
+                                        <select id="promo-f-discount-type" onchange="onPromoDiscountTypeChange()"
+                                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none">
+                                            <option value="percentage">Percentage (%)</option>
+                                            <option value="fixed_amount">Fixed Amount (₹)</option>
+                                            <option value="free_shipping">Free Shipping</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label id="promo-f-discount-value-label" class="block text-xs font-bold text-slate-700 mb-1">Discount Value (%) *</label>
+                                        <input type="number" step="0.01" min="0" id="promo-f-discount-value" required
+                                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold outline-none focus:bg-white focus:border-[#5E3435]">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Max Discount (₹)</label>
+                                        <input type="number" step="0.01" min="0" id="promo-f-max-discount" placeholder="Optional"
+                                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:bg-white">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Minimum Order (₹)</label>
+                                        <input type="number" step="0.01" min="0" id="promo-f-min-order" value="0"
+                                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:bg-white">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Eligibility -->
+                            <div class="space-y-3">
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">Eligibility</h4>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 mb-1">Applies To</label>
+                                    <select id="promo-f-scope" onchange="onPromoScopeChange()"
+                                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none">
+                                        <option value="all">All Products</option>
+                                        <option value="categories">Selected Categories</option>
+                                        <option value="products">Selected Product Codes</option>
+                                        <option value="collection">Selected Collection</option>
+                                        <option value="occasion">Occasion-Specific Promotion</option>
+                                    </select>
+                                </div>
+
+                                <div id="promo-scope-box-categories" class="hidden space-y-2">
+                                    <label class="block text-xs font-bold text-slate-700">Select Categories</label>
+                                    <div id="promo-f-categories-list" class="flex flex-wrap gap-2"></div>
+                                </div>
+
+                                <div id="promo-scope-box-products" class="hidden space-y-2">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <label class="text-xs font-bold text-slate-700">Select Product Codes</label>
+                                        <input type="text" oninput="filterPromoProductPicker(this.value)" placeholder="Filter SKU or product..."
+                                            class="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none">
+                                    </div>
+                                    <div id="promo-f-products-list" class="max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-white"></div>
+                                </div>
+
+                                <div id="promo-scope-box-collection" class="hidden">
+                                    <label class="block text-xs font-bold text-slate-700 mb-1">Select Collection</label>
+                                    <select id="promo-f-collection" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none"></select>
+                                </div>
+
+                                <div id="promo-scope-box-occasion" class="hidden">
+                                    <label class="block text-xs font-bold text-slate-700 mb-1">Select Occasion</label>
+                                    <select id="promo-f-occasion" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none"></select>
+                                </div>
+                            </div>
+
+                            <!-- Validity -->
+                            <div class="space-y-3">
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">Validity & Limits</h4>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Start Date</label>
+                                        <input type="datetime-local" id="promo-f-start-date"
+                                            class="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:bg-white">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">End Date</label>
+                                        <input type="datetime-local" id="promo-f-end-date"
+                                            class="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:bg-white">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Usage Limit</label>
+                                        <input type="number" min="1" step="1" id="promo-f-usage-limit" placeholder="Unlimited"
+                                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:bg-white">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Per Customer Limit</label>
+                                        <input type="number" min="1" step="1" id="promo-f-per-customer-limit" placeholder="Unlimited"
+                                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:bg-white">
+                                    </div>
+                                </div>
+                                <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer pt-1">
+                                    <input type="checkbox" id="promo-f-first-order-only" class="w-4 h-4 rounded text-[#5E3435]">
+                                    <span>First Order Only (restrict to customer's first WishRite order)</span>
+                                </label>
+                            </div>
+
+                            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                                <button type="button" onclick="closePromoFormModal()" class="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">Cancel</button>
+                                <button type="submit" id="promo-form-submit-btn" class="px-5 py-2.5 bg-[#5E3435] hover:bg-[#482728] text-white rounded-xl text-xs font-bold shadow-xs">Create Promo Code</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- PROMO INVITATIONS MODAL -->
+                <div id="promo-invites-modal" class="hidden fixed inset-0 bg-slate-900/80 z-[90] flex items-center justify-center p-4 overflow-y-auto">
+                    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 space-y-5 my-auto">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h3 id="promo-invites-title" class="font-extrabold text-slate-900 text-base">Manage Promo Invitations</h3>
+                            <button type="button" onclick="closePromoInvitesModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">✕</button>
+                        </div>
+
+                        <!-- Search & Invite Customers -->
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input type="text" id="promo-invite-cust-search" oninput="searchPromoInviteCustomers()"
+                                    placeholder="Search customers by name, email, or phone..."
+                                    class="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs outline-none focus:border-[#5E3435]">
+                                <button type="button" onclick="addSelectedPromoInvites()"
+                                    class="px-4 py-2 bg-[#5E3435] hover:bg-[#482728] text-white rounded-lg text-xs font-bold whitespace-nowrap">
+                                    + Add Selected Invites
+                                </button>
+                            </div>
+                            <div id="promo-invite-cust-results" class="max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-lg divide-y divide-slate-100"></div>
+                        </div>
+
+                        <!-- Current Invites Table -->
+                        <div class="border border-slate-200 rounded-xl overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500">
+                                            <th class="py-2.5 px-3">Customer</th>
+                                            <th class="py-2.5 px-3">Contact</th>
+                                            <th class="py-2.5 px-3">Invited Date</th>
+                                            <th class="py-2.5 px-3">Status</th>
+                                            <th class="py-2.5 px-3 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="promo-invites-tbody" class="divide-y divide-slate-100"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PROMO ANALYTICS MODAL -->
+                <div id="promo-analytics-modal" class="hidden fixed inset-0 bg-slate-900/80 z-[90] flex items-center justify-center p-4 overflow-y-auto">
+                    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 space-y-5 my-auto">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h3 id="promo-analytics-title" class="font-extrabold text-slate-900 text-base">Promo Analytics</h3>
+                            <button type="button" onclick="closePromoAnalyticsModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">✕</button>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+                            <div class="bg-amber-50 p-3 rounded-xl border border-amber-100">
+                                <div class="text-[10px] font-bold uppercase text-amber-800">Reserved</div>
+                                <div id="promo-an-reserved" class="text-lg font-black text-amber-700">0</div>
+                            </div>
+                            <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-100">
+                                <div class="text-[10px] font-bold uppercase text-emerald-800">Redeemed</div>
+                                <div id="promo-an-redeemed" class="text-lg font-black text-emerald-700">0</div>
+                            </div>
+                            <div class="bg-slate-100 p-3 rounded-xl border border-slate-200">
+                                <div class="text-[10px] font-bold uppercase text-slate-600">Released</div>
+                                <div id="promo-an-released" class="text-lg font-black text-slate-700">0</div>
+                            </div>
+                            <div class="bg-rose-50 p-3 rounded-xl border border-rose-100">
+                                <div class="text-[10px] font-bold uppercase text-[#5E3435]">Discount Given</div>
+                                <div id="promo-an-discount" class="text-lg font-black text-[#5E3435]">₹0</div>
+                            </div>
+                            <div class="bg-indigo-50 p-3 rounded-xl border border-indigo-100">
+                                <div class="text-[10px] font-bold uppercase text-indigo-800">Unique Cust</div>
+                                <div id="promo-an-customers" class="text-lg font-black text-indigo-700">0</div>
+                            </div>
+                            <div class="bg-sky-50 p-3 rounded-xl border border-sky-100">
+                                <div class="text-[10px] font-bold uppercase text-sky-800">Orders</div>
+                                <div id="promo-an-orders" class="text-lg font-black text-sky-700">0</div>
+                            </div>
+                            <div class="bg-purple-50 p-3 rounded-xl border border-purple-100">
+                                <div class="text-[10px] font-bold uppercase text-purple-800">Redeem Rate</div>
+                                <div id="promo-an-rate" class="text-lg font-black text-purple-700">0%</div>
+                            </div>
+                        </div>
+
+                        <div class="border border-slate-200 rounded-xl overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500">
+                                            <th class="py-2.5 px-3">Order ID</th>
+                                            <th class="py-2.5 px-3">Customer</th>
+                                            <th class="py-2.5 px-3">Promo Code</th>
+                                            <th class="py-2.5 px-3">Discount</th>
+                                            <th class="py-2.5 px-3">Status</th>
+                                            <th class="py-2.5 px-3">Reserved Date</th>
+                                            <th class="py-2.5 px-3">Redeemed Date</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="promo-analytics-tbody" class="divide-y divide-slate-100"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- BUSINESS SETUP -->
                 <div id="business-setup" class="page space-y-6">
                     <!-- Page Header -->
@@ -7948,7 +8356,7 @@
         }
 
         function applyRolePermissions(role) {
-            const buttons = ['nav-dashboard', 'nav-products', 'nav-occasion', 'nav-business-setup', 'nav-stock-in', 'nav-purchase-details', 'nav-stock-out', 'nav-invoice', 'nav-employees', 'nav-sales-dash', 'nav-customers', 'nav-influencers'];
+            const buttons = ['nav-dashboard', 'nav-products', 'nav-occasion', 'nav-promo-codes', 'nav-business-setup', 'nav-stock-in', 'nav-purchase-details', 'nav-stock-out', 'nav-invoice', 'nav-employees', 'nav-sales-dash', 'nav-customers', 'nav-influencers'];
             buttons.forEach(id => {
                 if (document.getElementById(id)) document.getElementById(id).style.display = 'flex';
             });
@@ -7956,9 +8364,11 @@
             if (role === 'Manager') {
                 document.getElementById('nav-employees').style.display = 'none';
                 document.getElementById('nav-business-setup').style.display = 'none';
+                if (document.getElementById('nav-promo-codes')) document.getElementById('nav-promo-codes').style.display = 'none';
             }
             else if (role === 'Agent') {
                 document.getElementById('nav-business-setup').style.display = 'none';
+                if (document.getElementById('nav-promo-codes')) document.getElementById('nav-promo-codes').style.display = 'none';
                 document.getElementById('nav-stock-in').style.display = 'none';
                 document.getElementById('nav-purchase-details').style.display = 'none';
                 document.getElementById('nav-stock-out').style.display = 'none';
@@ -8000,6 +8410,9 @@
             if (targetId === 'products') renderProductsView();
             if (targetId === 'occasion') {
                 loadFestiveState().then(() => renderOccasionCollection());
+            }
+            if (targetId === 'promo-codes' && typeof window.loadPromoCodesDashboard === 'function') {
+                window.loadPromoCodesDashboard();
             }
             if (targetId === 'business-setup') renderBusinessConfiguration();
             if (targetId === 'purchase-details') renderPurchaseDetails();

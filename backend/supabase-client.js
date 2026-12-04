@@ -325,6 +325,22 @@ export const tableColumnsCache = {
     creator_audit_logs: new Set([
         'id', 'action_type', 'influencer_id', 'influencer_name', 'details',
         'metadata', 'performed_by', 'created_at'
+    ]),
+    promo_codes: new Set([
+        'id', 'code', 'description', 'visibility', 'scope', 'occasion_slug',
+        'eligible_categories', 'eligible_product_codes', 'eligible_collection',
+        'discount_type', 'discount_value', 'maximum_discount', 'minimum_order_value',
+        'first_order_only', 'start_date', 'end_date', 'usage_limit',
+        'per_customer_limit', 'is_active', 'show_in_storefront',
+        'created_at', 'updated_at'
+    ]),
+    promo_code_invites: new Set([
+        'id', 'promo_code_id', 'customer_id', 'invited_at', 'revoked_at'
+    ]),
+    promo_code_usages: new Set([
+        'id', 'promo_code_id', 'customer_id', 'order_id', 'promo_code',
+        'customer_email', 'customer_phone', 'discount_amount', 'status',
+        'reserved_at', 'redeemed_at', 'released_at'
     ])
 };
 

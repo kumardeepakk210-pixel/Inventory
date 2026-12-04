@@ -163,6 +163,19 @@ import {
 import {
     handleGetCreatorAuditLogs
 } from './backend/creator-audit.js';
+import {
+    requireVerifiedAdmin,
+    handleListPromoCodes,
+    handleSearchPromoCustomers,
+    handleGetPromoCodeById,
+    handleCreatePromoCode,
+    handleUpdatePromoCode,
+    handleUpdatePromoCodeStatus,
+    handleGetPromoInvites,
+    handleAddPromoInvites,
+    handleRevokePromoInvite,
+    handleGetPromoAnalytics
+} from './backend/promo-codes.js';
 import { 
     SUPABASE_URL,
     dbQuery, 
@@ -357,6 +370,18 @@ app.get('/api/occasions/counts', handleGetOccasionCounts);
 app.get('/api/offers', handleGetOffers);
 app.post('/api/offers', handleCreateOffer);
 app.delete('/api/offers/:id', handleDeleteOffer);
+
+// Dynamic Promo Codes Management (Verified Admin Only)
+app.get('/api/admin/promo-codes', requireVerifiedAdmin, handleListPromoCodes);
+app.get('/api/admin/promo-codes/customers', requireVerifiedAdmin, handleSearchPromoCustomers);
+app.get('/api/admin/promo-codes/:id', requireVerifiedAdmin, handleGetPromoCodeById);
+app.post('/api/admin/promo-codes', requireVerifiedAdmin, handleCreatePromoCode);
+app.patch('/api/admin/promo-codes/:id', requireVerifiedAdmin, handleUpdatePromoCode);
+app.patch('/api/admin/promo-codes/:id/status', requireVerifiedAdmin, handleUpdatePromoCodeStatus);
+app.get('/api/admin/promo-codes/:id/invites', requireVerifiedAdmin, handleGetPromoInvites);
+app.post('/api/admin/promo-codes/:id/invites', requireVerifiedAdmin, handleAddPromoInvites);
+app.delete('/api/admin/promo-codes/:id/invites/:customerId', requireVerifiedAdmin, handleRevokePromoInvite);
+app.get('/api/admin/promo-codes/:id/analytics', requireVerifiedAdmin, handleGetPromoAnalytics);
 
 // Dashboard & AI Insights
 app.get('/api/dashboard/summary', handleGetDashboardSummary);
