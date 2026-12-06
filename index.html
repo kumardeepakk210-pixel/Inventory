@@ -8337,8 +8337,10 @@
                 // Fetch live inventory, sales, customers, and festive settings on login
                 loadFestiveState();
                 fetchInventory();
-                fetchSales();
-                fetchCustomers();
+                if (currentUser?.role !== 'Agent') {
+                    fetchSales();
+                    fetchCustomers();
+                }
                 loadInfluencers(true);
             } catch (err) {
                 console.error("Login exception:", err);
@@ -8346,9 +8348,45 @@
             }
         }
 
-        function logout() {
+        function isLocalInventoryTokenUsable(token) {
+            if (!token || typeof token !== 'string') return false;
+            const clean = token.trim();
+            if (!clean) return false;
+            if (clean.startsWith('wrt_')) {
+                const rawBody = clean.slice(4);
+                const parts = rawBody.split('.');
+                if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+                try {
+                    const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+                    const parsed = JSON.parse(atob(b64));
+                    if (!parsed || !parsed.uid || !parsed.exp || Number(parsed.exp) <= Date.now()) {
+                        return false;
+                    }
+                    return true;
+                } catch (_) {
+                    return false;
+                }
+            }
+            return clean.startsWith('ey');
+        }
+
+        function clearInventorySessionStorage() {
             currentUser = null;
-            localStorage.removeItem('wishrite_user'); // Clear persistent login
+            localStorage.removeItem('wishrite_user');
+            localStorage.removeItem('wishrite_token');
+        }
+
+        window.handleExpiredInventorySession = function (reasonMessage) {
+            clearInventorySessionStorage();
+            document.getElementById('app-container').style.display = 'none';
+            document.getElementById('auth-wrapper').style.display = 'flex';
+            if (reasonMessage) {
+                showLoginConnectionError(reasonMessage);
+            }
+        };
+
+        function logout() {
+            clearInventorySessionStorage();
             document.getElementById('app-container').style.display = 'none';
             document.getElementById('auth-wrapper').style.display = 'flex';
             document.getElementById('login-form').reset();
@@ -8429,8 +8467,10 @@
                 // picker reflects the database, rather than only an earlier cached fetch.
                 if (targetId === 'stock-in') refreshStockInProducts();
                 else fetchInventory();
-                fetchSales();
-                fetchCustomers();
+                if (currentUser?.role !== 'Agent') {
+                    fetchSales();
+                    fetchCustomers();
+                }
             }
         }
 
@@ -8746,28 +8786,34 @@
 
             hideLoginConnectionError();
 
-            // Check local storage for persistent login
-            let restored = false;
+            // Check local storage for persistent login + signed session token validation
             try {
                 const storedUser = localStorage.getItem('wishrite_user');
+                const storedToken = localStorage.getItem('wishrite_token');
                 if (storedUser) {
                     const parsed = JSON.parse(storedUser);
-                    if (parsed && parsed.user_id && parsed.role) {
-                        currentUser = parsed;
-                        document.getElementById('auth-wrapper').style.display = 'none';
-                        document.getElementById('app-container').style.display = 'flex';
-                        setupUserUI();
-                        navigate('dashboard');
-                        restored = true;
+                    if (parsed && parsed.user_id && parsed.role && isLocalInventoryTokenUsable(storedToken)) {
+                        const verifyRes = await window.WishRiteAPI.verifySession();
+                        if (verifyRes && verifyRes.success && verifyRes.data?.user) {
+                            currentUser = verifyRes.data.user;
+                            localStorage.setItem('wishrite_user', JSON.stringify(currentUser));
+                            document.getElementById('auth-wrapper').style.display = 'none';
+                            document.getElementById('app-container').style.display = 'flex';
+                            setupUserUI();
+                            navigate('dashboard');
+                        } else {
+                            clearInventorySessionStorage();
+                        }
                     } else {
-                        localStorage.removeItem('wishrite_user');
-                        currentUser = null;
+                        clearInventorySessionStorage();
                     }
+                } else if (storedToken) {
+                    localStorage.removeItem('wishrite_token');
                 }
             } catch (ex) {
-                console.warn("Could not restore user session:", ex);
-                localStorage.removeItem('wishrite_user');
-                currentUser = null;
+                console.warn("Could not restore user session:", ex?.message || ex);
+                clearInventorySessionStorage();
+                showLoginConnectionError("Your session expired or is invalid. Please log in again.");
             }
         }
 
@@ -17193,8 +17239,10 @@
                     Object.entries(productContext).forEach(([k, v]) => {
                         if (v !== undefined && v !== null && v !== '') formData.append(k, v);
                     });
+                    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('wishrite_token') : null;
                     const resp = await fetch('/api/generate-product-content', {
                         method: 'POST',
+                        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
                         body: formData
                     });
                     result = await resp.json();

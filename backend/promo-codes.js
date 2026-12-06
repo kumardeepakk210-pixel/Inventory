@@ -30,7 +30,7 @@ export async function requireVerifiedAdmin(req, res, next) {
     try {
         const authCheck = await verifyAdminRequest(req);
         if (!authCheck || !authCheck.isAuthorized) {
-            const statusCode = authCheck?.code === 'AUTH_REQUIRED' ? 401 : 403;
+            const statusCode = authCheck?.status || (authCheck?.code === 'AUTH_REQUIRED' ? 401 : 403);
             return res.status(statusCode).json({
                 success: false,
                 error: {

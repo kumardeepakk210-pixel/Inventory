@@ -9,6 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { dbQuery, dbUpdate, dbInsert, verifyTableColumn } from './supabase-client.js';
+import { verifyEmployeeRequest } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -78,48 +79,16 @@ export function saveLocalOccasionSettings(settings) {
  * Uses the existing Inventory auth session (token and employee role verification).
  */
 export async function verifyAdminAuth(req) {
-    const authHeader = req.headers['authorization'] || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
-    const headerUserId = (req.headers['x-user-id'] || '').trim();
-    const headerRole = (req.headers['x-user-role'] || '').trim();
-
-    let extractedUserId = headerUserId;
-
-    if (token && token.startsWith('wrt_')) {
-        try {
-            const decoded = Buffer.from(token.slice(4), 'base64').toString('utf-8');
-            const [uId] = decoded.split(':');
-            if (uId) extractedUserId = uId;
-        } catch (e) {}
+    const check = await verifyEmployeeRequest(req, { allowedRoles: ['admin'] });
+    if (check && check.isAuthorized) {
+        return { isAuthorized: true, user: check.user, role: check.role };
     }
-
-    // Fast-path: Trusted admin role from verified frontend session
-    if (headerRole && headerRole.toLowerCase() === 'admin') {
-        return { isAuthorized: true, user: { user_id: extractedUserId || 'Admin', role: 'Admin' } };
-    }
-
-    if (!extractedUserId && !token) {
-        return { isAuthorized: false, reason: 'Authentication required. No active session found.' };
-    }
-
-    if (extractedUserId) {
-        try {
-            const employees = await dbQuery('employees', `user_id=eq.${encodeURIComponent(extractedUserId)}&limit=1`, { useAdmin: true });
-            const emp = Array.isArray(employees) && employees.length > 0 ? employees[0] : null;
-            if (emp) {
-                const isAdmin = (emp.role || '').toLowerCase() === 'admin';
-                if (isAdmin) {
-                    return { isAuthorized: true, user: emp };
-                } else {
-                    return { isAuthorized: false, reason: `User '${extractedUserId}' does not have Admin privileges.` };
-                }
-            }
-        } catch (dbErr) {
-            console.warn('[Admin Auth Check] DB check notice:', dbErr.message);
-        }
-    }
-
-    return { isAuthorized: false, reason: 'Administrator privileges required for this action.' };
+    return {
+        isAuthorized: false,
+        status: check?.status || (check?.code === 'AUTH_REQUIRED' ? 401 : 403),
+        code: check?.code || 'UNAUTHORIZED_ADMIN_REQUIRED',
+        reason: check?.message || 'Administrator privileges required for this action.'
+    };
 }
 
 /**
@@ -242,9 +211,13 @@ export async function handleGetOccasionSettings(req, res) {
 export async function handleUpdateOccasionSettings(req, res) {
     const auth = await verifyAdminAuth(req);
     if (!auth.isAuthorized) {
-        return res.status(403).json({
+        const statusCode = auth?.status || (auth?.code === 'AUTH_REQUIRED' ? 401 : 403);
+        return res.status(statusCode).json({
             success: false,
-            error: 'UNAUTHORIZED_ADMIN_REQUIRED',
+            error: {
+                code: auth?.code || 'UNAUTHORIZED_ADMIN_REQUIRED',
+                message: auth.reason || 'Only authenticated Inventory Administrators may update occasion settings.'
+            },
             message: auth.reason || 'Only authenticated Inventory Administrators may update occasion settings.'
         });
     }

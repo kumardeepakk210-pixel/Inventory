@@ -37,6 +37,10 @@ import {
     trackInfluencerClick, 
     attributeOrderToInfluencer 
 } from '../backend/influencers.js';
+import { signEmployeeToken } from '../backend/auth.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-creator-suite';
+const adminHeaders = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' })}` };
 
 let server;
 let baseUrl = '';
@@ -51,7 +55,7 @@ let tokenB = '';
 async function createTestInfluencer(payload) {
     const res = await fetch(`${baseUrl}/api/influencers`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify(payload)
     });
     const json = await res.json();

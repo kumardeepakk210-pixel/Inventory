@@ -19,6 +19,10 @@ import {
     attributeOrderToInfluencer,
     reconcileOrderCommission
 } from '../backend/influencers.js';
+import { signEmployeeToken } from '../backend/auth.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-creator-suite';
+const adminHeaders = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' })}` };
 
 let server;
 let baseUrl = '';
@@ -87,7 +91,7 @@ describe('WishRite Creator Club — Phase 2: Public Storefront Routing & Securit
         // Create an active creator
         const resActive = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 name: 'Active Test Creator',
                 instagram_id: activeSlug,
@@ -106,7 +110,7 @@ describe('WishRite Creator Club — Phase 2: Public Storefront Routing & Securit
         // Create an inactive creator
         const resInactive = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 name: 'Inactive Creator',
                 instagram_id: inactiveSlug,
@@ -121,7 +125,7 @@ describe('WishRite Creator Club — Phase 2: Public Storefront Routing & Securit
         // Create a suspended creator
         const resSuspended = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 name: 'Suspended Creator',
                 instagram_id: suspendedSlug,
@@ -201,7 +205,7 @@ describe('WishRite Creator Club — Phase 2: Click Tracking & Debouncing', () =>
     before(async () => {
         const res = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 name: 'Click Test Creator',
                 instagram_id: slug,
@@ -231,7 +235,7 @@ describe('WishRite Creator Club — Phase 2: Click Tracking & Debouncing', () =>
         assert.ok(data.click?.id);
 
         // Verify stats reflects increment
-        const statsRes = await fetch(`${baseUrl}/api/influencers/${creatorId}/stats`);
+        const statsRes = await fetch(`${baseUrl}/api/influencers/${creatorId}/stats`, { headers: adminHeaders });
         const statsData = await statsRes.json();
         assert.ok(statsData.data?.total_clicks >= 1);
     });
@@ -342,7 +346,7 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
     before(async () => {
         const res = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 name: 'Attributed Order Creator',
                 instagram_id: slug,
@@ -360,7 +364,7 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
 
         const orderRes = await fetch(`${baseUrl}/api/orders`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 order_number: orderRef,
                 customer_name: 'Pooja Sharma',
@@ -390,7 +394,7 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
         assert.equal(attrRecord.status, 'pending');
 
         // Verify influencer_stats updated
-        const statsRes = await fetch(`${baseUrl}/api/influencers/${creatorId}/stats`);
+        const statsRes = await fetch(`${baseUrl}/api/influencers/${creatorId}/stats`, { headers: adminHeaders });
         const statsData = await statsRes.json();
         const stats = statsData.data;
 
@@ -404,7 +408,7 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
         const orderRef = `ORD-DIRECT-${Date.now()}`;
         const orderRes = await fetch(`${baseUrl}/api/orders`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 order_number: orderRef,
                 customer_name: 'Direct Customer',
@@ -448,7 +452,7 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
         // 1. Create attributed order
         await fetch(`${baseUrl}/api/orders`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 order_number: orderRef,
                 customer_name: 'Cancel Test',
@@ -458,12 +462,12 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
         });
 
         // 2. Fetch stats before cancellation
-        const statsBefore = (await (await fetch(`${baseUrl}/api/influencers/${creatorId}/stats`)).json()).data;
+        const statsBefore = (await (await fetch(`${baseUrl}/api/influencers/${creatorId}/stats`, { headers: adminHeaders })).json()).data;
 
         // 3. Update order status to 'cancelled'
         const cancelRes = await fetch(`${baseUrl}/api/orders/${orderRef}/status`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({ order_status: 'cancelled' })
         });
 
@@ -472,7 +476,7 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
         assert.equal(cancelData.reconciliation?.commission_cancelled, true);
 
         // 4. Verify commission revoked in influencer_stats
-        const statsAfter = (await (await fetch(`${baseUrl}/api/influencers/${creatorId}/stats`)).json()).data;
+        const statsAfter = (await (await fetch(`${baseUrl}/api/influencers/${creatorId}/stats`, { headers: adminHeaders })).json()).data;
         assert.equal(statsAfter.pending_earnings, statsBefore.pending_earnings - 100);
         assert.equal(statsAfter.total_sales, statsBefore.total_sales - 1000);
         assert.equal(statsAfter.total_orders, statsBefore.total_orders - 1);
@@ -481,7 +485,7 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
     it('21. Referral Link Generation: Admin can create and retrieve product referral links', async () => {
         const linkRes = await fetch(`${baseUrl}/api/influencers/${creatorId}/links`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({
                 link_type: 'product',
                 product_code: 'WR-EAR-001',
@@ -495,13 +499,13 @@ describe('WishRite Creator Club — Phase 2: Order Attribution, Commission & Rec
         assert.equal(linkData.data.link_type, 'product');
         assert.equal(linkData.data.product_code, 'WR-EAR-001');
 
-        const getLinksRes = await fetch(`${baseUrl}/api/influencers/${creatorId}/links`);
+        const getLinksRes = await fetch(`${baseUrl}/api/influencers/${creatorId}/links`, { headers: adminHeaders });
         const linksList = await getLinksRes.json();
         assert.ok(linksList.data.length >= 1);
     });
 
     it('22. Influencer Orders Endpoint: Lists attributed orders with commission details', async () => {
-        const res = await fetch(`${baseUrl}/api/influencers/${creatorId}/orders`);
+        const res = await fetch(`${baseUrl}/api/influencers/${creatorId}/orders`, { headers: adminHeaders });
         assert.equal(res.status, 200);
         const data = await res.json();
         assert.equal(data.success, true);

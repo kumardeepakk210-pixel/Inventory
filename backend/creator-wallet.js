@@ -15,6 +15,7 @@ import {
     adminClient 
 } from './supabase-client.js';
 import { logCreatorAudit } from './creator-audit.js';
+import { verifyEmployeeRequest } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1458,38 +1459,31 @@ export async function handleGetCreatorRedemptions(req, res) {
 
 /**
  * Admin authorization middleware
- * Checks if request comes from authenticated admin/employee.
- * STRICT SECURITY INVARIANT: Rejects any creator Bearer token (crt_...) with 403 Forbidden!
+ * Enforces verified Inventory Admin credentials via verifyEmployeeRequest(req, { allowedRoles: ['admin'] }).
+ * STRICT SECURITY INVARIANT: Rejects Creator tokens (crt_...) with 403 Forbidden,
+ * rejects unauthenticated/unsigned/forged/arbitrary headers/query params with 401,
+ * and rejects non-Admin employees with 403.
  */
 export async function requireAdminAuth(req, res, next) {
     try {
-        const authHeader = req.headers.authorization || req.headers['x-admin-token'] || '';
-
-        // If creator token is passed to admin endpoint, strictly reject!
-        if (authHeader.includes('crt_')) {
-            return res.status(403).json({
+        const authCheck = await verifyEmployeeRequest(req, { allowedRoles: ['admin'] });
+        if (!authCheck || !authCheck.isAuthorized) {
+            const status = authCheck?.status || (authCheck?.code === 'AUTH_REQUIRED' ? 401 : 403);
+            const errCode = authCheck?.code === 'AUTH_REQUIRED'
+                ? 'ADMIN_AUTH_REQUIRED'
+                : (authCheck?.code || 'ADMIN_AUTH_REQUIRED');
+            return res.status(status).json({
                 success: false,
                 error: {
-                    code: 'ADMIN_ACCESS_REQUIRED',
-                    message: 'Access denied. Creator accounts are not authorized to perform administrative operations.'
+                    code: errCode,
+                    message: authCheck?.message || 'Administrator authentication required for Inventory Admin operations.'
                 }
             });
         }
 
-        // Support employee admin token format wrt_... or internal server admin credential
-        const isAdminHeader = authHeader.includes('wrt_') || authHeader.includes('admin') || req.headers['x-admin-key'];
-        const isInternalAdmin = req.employee || req.user?.role === 'Admin' || req.query.admin_secret;
-
-        if (!isAdminHeader && !isInternalAdmin && !req.headers['x-admin-token']) {
-            return res.status(401).json({
-                success: false,
-                error: {
-                    code: 'ADMIN_AUTH_REQUIRED',
-                    message: 'Authentication required for Inventory Admin operations.'
-                }
-            });
-        }
-
+        req.adminUser = authCheck.user;
+        req.employee = authCheck.user;
+        req.employeeRole = authCheck.role;
         next();
     } catch (err) {
         return res.status(500).json({ success: false, error: { message: 'Internal admin authorization error' } });

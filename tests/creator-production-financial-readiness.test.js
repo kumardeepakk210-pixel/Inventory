@@ -28,6 +28,9 @@ import {
     getOrCreateInfluencerWallet,
     getOrCreateInfluencerPointsAccount
 } from '../backend/creator-wallet.js';
+import { signEmployeeToken } from '../backend/auth.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-creator-suite';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,14 +44,14 @@ let tokenA = '';
 let tokenB = '';
 
 const adminHeader = { 
-    'Authorization': 'Bearer wrt_inventory_admin_token',
+    'Authorization': `Bearer ${signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' })}`,
     'Content-Type': 'application/json'
 };
 
 async function createTestInfluencer(payload) {
     const res = await fetch(`${baseUrl}/api/influencers`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeader,
         body: JSON.stringify(payload)
     });
     const json = await res.json();

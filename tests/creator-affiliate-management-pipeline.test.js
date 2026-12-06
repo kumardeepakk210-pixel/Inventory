@@ -27,6 +27,9 @@ import { fileURLToPath } from 'url';
 import { app } from '../server.js';
 import { dbQuery, dbInsert, dbUpdate, dbAdminDelete } from '../backend/supabase-client.js';
 import { issueCreatorSession } from '../backend/creator.js';
+import { signEmployeeToken } from '../backend/auth.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-creator-suite';
 import { 
     calculateInfluencerCommission, 
     attributeOrderToInfluencer 
@@ -83,9 +86,10 @@ before(async () => {
         });
     });
 
+    const validAdminToken = signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' });
     adminHeaders = {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer wrt_admin_inventory_pipeline_test'
+        'Authorization': `Bearer ${validAdminToken}`
     };
 
     // 2. Load and verify E2E Creator in local store and DB

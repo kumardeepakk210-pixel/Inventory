@@ -23,6 +23,9 @@ import {
     dispatchRazorpayXPayout,
     atomicDeductWalletBalance
 } from '../backend/creator-wallet.js';
+import { signEmployeeToken } from '../backend/auth.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-creator-suite';
 
 let server;
 let baseUrl = '';
@@ -33,12 +36,12 @@ let tokenA = '';
 let tokenB = '';
 let payoutMethodA = null;
 
-const adminHeader = { 'Authorization': 'Bearer wrt_inventory_admin_token' };
+const adminHeader = { 'Authorization': `Bearer ${signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' })}` };
 
 async function createTestInfluencer(payload) {
     const res = await fetch(`${baseUrl}/api/influencers`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...adminHeader },
         body: JSON.stringify(payload)
     });
     const json = await res.json();

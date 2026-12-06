@@ -12,21 +12,21 @@ import dotenv from 'dotenv';
 
 // API Controllers
 import { handleHealthCheck, handleDatabaseHealthCheck } from './backend/health.js';
-import { 
-    handleGetProducts, 
-    handleGetProductById, 
-    handleCreateProduct, 
-    handleUpdateProduct, 
+import {
+    handleGetProducts,
+    handleGetProductById,
+    handleCreateProduct,
+    handleUpdateProduct,
     handleDeleteProduct,
     handleBatchBackfillAudience
 } from './backend/products.js';
-import { 
-    handleGetOccasionSettings, 
-    handleUpdateOccasionSettings 
+import {
+    handleGetOccasionSettings,
+    handleUpdateOccasionSettings
 } from './backend/settings.js';
-import { 
-    handleGetOccasions, 
-    handleGetActiveOccasion, 
+import {
+    handleGetOccasions,
+    handleGetActiveOccasion,
     handleSaveOccasion,
     handleGetOccasionProducts,
     handleCreateOccasionProduct,
@@ -34,23 +34,23 @@ import {
     handleDeleteOccasionProduct,
     handleGetOccasionCounts
 } from './backend/occasions.js';
-import { 
-    handleGetOffers, 
-    handleCreateOffer, 
-    handleDeleteOffer 
+import {
+    handleGetOffers,
+    handleCreateOffer,
+    handleDeleteOffer
 } from './backend/offers.js';
-import { 
-    handleGetDashboardSummary, 
-    handleGetDashboardInsights, 
-    handleGetDashboardCategories 
+import {
+    handleGetDashboardSummary,
+    handleGetDashboardInsights,
+    handleGetDashboardCategories
 } from './backend/dashboard.js';
-import { 
-    handleGetProductImages, 
-    handleUploadProductImage, 
+import {
+    handleGetProductImages,
+    handleUploadProductImage,
     handleDeleteProductImage,
     handleGetImageEnhancementStatus,
     handleRetryImageEnhancement,
-    uploadMiddleware 
+    uploadMiddleware
 } from './backend/images.js';
 import {
     handleUploadOriginalImage,
@@ -66,18 +66,21 @@ import {
 } from './backend/ai-product-content.js';
 import {
     handleLogin,
+    handleVerifySession,
     handleCheckSetup,
     handleInitialSetup,
     handleGetEmployees,
-    handleCreateEmployee
+    handleCreateEmployee,
+    requireEmployeeAuth,
+    verifyEmployeeRequest
 } from './backend/auth.js';
 import { handleGetSales, handleCreateSale } from './backend/sales.js';
-import { 
-    handleGetCustomers, 
-    handleGetCustomerById, 
-    handleCreateCustomer, 
-    handleUpdateCustomer, 
-    handleAdjustCustomerBalance 
+import {
+    handleGetCustomers,
+    handleGetCustomerById,
+    handleCreateCustomer,
+    handleUpdateCustomer,
+    handleAdjustCustomerBalance
 } from './backend/customers.js';
 import {
     handleGetInfluencers,
@@ -176,15 +179,15 @@ import {
     handleRevokePromoInvite,
     handleGetPromoAnalytics
 } from './backend/promo-codes.js';
-import { 
+import {
     SUPABASE_URL,
-    dbQuery, 
-    dbInsert, 
-    dbUpdate, 
-    dbDelete, 
-    hasServerAdminCredential, 
-    getAdminCredentialType, 
-    isPublishableKeyConfigured 
+    dbQuery,
+    dbInsert,
+    dbUpdate,
+    dbDelete,
+    hasServerAdminCredential,
+    getAdminCredentialType,
+    isPublishableKeyConfigured
 } from './backend/supabase-client.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -229,11 +232,11 @@ app.use(cors({
     credentials: true
 }));
 
-app.use(express.json({ 
+app.use(express.json({
     limit: '50mb',
     verify: (req, res, buf) => {
         // Capture raw request body buffer specifically for webhook endpoints (Phase 3B remediation)
-        if ((req.originalUrl && req.originalUrl.includes('/webhooks')) || 
+        if ((req.originalUrl && req.originalUrl.includes('/webhooks')) ||
             (req.url && req.url.includes('/webhooks'))) {
             req.rawBody = buf;
         }
@@ -300,11 +303,11 @@ app.get('/api/public-config', (req, res) => {
     const supabase_url = SUPABASE_URL;
     // Support SUPABASE_PUBLISHABLE_KEY with fallback to SUPABASE_ANON_KEY. NEVER expose SUPABASE_SECRET_KEY.
     const supabase_anon_key = (
-        process.env.SUPABASE_PUBLISHABLE_KEY || 
-        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 
-        process.env.SUPABASE_ANON_KEY || 
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 
-        process.env.VITE_SUPABASE_ANON_KEY || 
+        process.env.SUPABASE_PUBLISHABLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.SUPABASE_ANON_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+        process.env.VITE_SUPABASE_ANON_KEY ||
         ''
     ).trim();
     if (!supabase_url || !supabase_anon_key) {
@@ -325,51 +328,51 @@ app.get('/api/public-config', (req, res) => {
     });
 });
 
-// Products
+// Products (Public storefront GET reads; authenticated employee writes & deletes)
 app.get('/api/products', handleGetProducts);
-app.post('/api/products/backfill-audience', handleBatchBackfillAudience);
+app.post('/api/products/backfill-audience', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleBatchBackfillAudience);
 app.get('/api/products/:id', handleGetProductById);
-app.post('/api/products', handleCreateProduct);
-app.patch('/api/products/:id', handleUpdateProduct);
-app.put('/api/products/:id', handleUpdateProduct);
-app.delete('/api/products/:id', handleDeleteProduct);
+app.post('/api/products', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleCreateProduct);
+app.patch('/api/products/:id', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleUpdateProduct);
+app.put('/api/products/:id', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleUpdateProduct);
+app.delete('/api/products/:id', requireEmployeeAuth(['Admin', 'Manager']), handleDeleteProduct);
 
-// Product Images
+// Product Images (Public storefront GET read; employee auth for uploads, retries & deletion)
 app.get('/api/products/:sku/images', handleGetProductImages);
-app.post('/api/products/:sku/images', uploadMiddleware, handleUploadProductImage);
-app.delete('/api/products/:sku/images/:fileName', handleDeleteProductImage);
-app.get('/api/products/:sku/images/:imageId/enhancement-status', handleGetImageEnhancementStatus);
-app.post('/api/products/:sku/images/:imageId/retry-enhancement', handleRetryImageEnhancement);
+app.post('/api/products/:sku/images', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), uploadMiddleware, handleUploadProductImage);
+app.delete('/api/products/:sku/images/:fileName', requireEmployeeAuth(['Admin', 'Manager']), handleDeleteProductImage);
+app.get('/api/products/:sku/images/:imageId/enhancement-status', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGetImageEnhancementStatus);
+app.post('/api/products/:sku/images/:imageId/retry-enhancement', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleRetryImageEnhancement);
 
-// AI Product Image Generator (Studio) Endpoints
-app.post('/api/products/:productId/original-image', uploadOriginalMiddleware, handleUploadOriginalImage);
-app.post('/api/products/:productId/ai-images/generate', handleGenerateAiImages);
-app.get('/api/products/:productId/ai-images/status', handleGetAiImagesStatus);
-app.post('/api/products/:productId/ai-images/:imageId/regenerate', handleRegenerateAiImage);
-app.delete('/api/products/:productId/ai-images/:imageId', handleDeleteAiImage);
+// AI Product Image Generator (Studio) & SEO Content (Employee Auth Required)
+app.post('/api/products/:productId/original-image', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), uploadOriginalMiddleware, handleUploadOriginalImage);
+app.post('/api/products/:productId/ai-images/generate', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGenerateAiImages);
+app.get('/api/products/:productId/ai-images/status', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGetAiImagesStatus);
+app.post('/api/products/:productId/ai-images/:imageId/regenerate', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleRegenerateAiImage);
+app.delete('/api/products/:productId/ai-images/:imageId', requireEmployeeAuth(['Admin', 'Manager']), handleDeleteAiImage);
 
 // AI Product Content & SEO Auto-Generation Endpoint
-app.post('/api/generate-product-content', productContentUploadMiddleware, handleGenerateProductContent);
+app.post('/api/generate-product-content', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), productContentUploadMiddleware, handleGenerateProductContent);
 
-// Occasions & Festive Settings
+// Occasions & Festive Settings (Public storefront GET reads; Admin/Employee mutations)
 app.get('/api/settings/occasion', handleGetOccasionSettings);
-app.patch('/api/settings/occasion', handleUpdateOccasionSettings);
+app.patch('/api/settings/occasion', requireEmployeeAuth(['Admin']), handleUpdateOccasionSettings);
 app.get('/api/occasions', handleGetOccasions);
 app.get('/api/occasions/active', handleGetActiveOccasion);
-app.post('/api/occasions', handleSaveOccasion);
-app.patch('/api/occasions/:id', handleSaveOccasion);
+app.post('/api/occasions', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleSaveOccasion);
+app.patch('/api/occasions/:id', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleSaveOccasion);
 
 // Occasion Products (public.occasion_inventory)
 app.get('/api/occasions/products', handleGetOccasionProducts);
-app.post('/api/occasions/products', handleCreateOccasionProduct);
-app.patch('/api/occasions/products/:id', handleUpdateOccasionProduct);
-app.delete('/api/occasions/products/:id', handleDeleteOccasionProduct);
+app.post('/api/occasions/products', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleCreateOccasionProduct);
+app.patch('/api/occasions/products/:id', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleUpdateOccasionProduct);
+app.delete('/api/occasions/products/:id', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleDeleteOccasionProduct);
 app.get('/api/occasions/counts', handleGetOccasionCounts);
 
-// Occasion Offers
+// Occasion Offers (Public storefront GET read; employee mutations)
 app.get('/api/offers', handleGetOffers);
-app.post('/api/offers', handleCreateOffer);
-app.delete('/api/offers/:id', handleDeleteOffer);
+app.post('/api/offers', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleCreateOffer);
+app.delete('/api/offers/:id', requireEmployeeAuth(['Admin', 'Manager']), handleDeleteOffer);
 
 // Dynamic Promo Codes Management (Verified Admin Only)
 app.get('/api/admin/promo-codes', requireVerifiedAdmin, handleListPromoCodes);
@@ -383,57 +386,58 @@ app.post('/api/admin/promo-codes/:id/invites', requireVerifiedAdmin, handleAddPr
 app.delete('/api/admin/promo-codes/:id/invites/:customerId', requireVerifiedAdmin, handleRevokePromoInvite);
 app.get('/api/admin/promo-codes/:id/analytics', requireVerifiedAdmin, handleGetPromoAnalytics);
 
-// Dashboard & AI Insights
-app.get('/api/dashboard/summary', handleGetDashboardSummary);
-app.get('/api/dashboard/insights', handleGetDashboardInsights);
-app.get('/api/dashboard/categories', handleGetDashboardCategories);
+// Dashboard & AI Insights (Authenticated Inventory Employees)
+app.get('/api/dashboard/summary', requireEmployeeAuth(['Admin', 'Manager', 'Agent', 'Staff']), handleGetDashboardSummary);
+app.get('/api/dashboard/insights', requireEmployeeAuth(['Admin', 'Manager', 'Agent', 'Staff']), handleGetDashboardInsights);
+app.get('/api/dashboard/categories', requireEmployeeAuth(['Admin', 'Manager', 'Agent', 'Staff']), handleGetDashboardCategories);
 
 // Authentication & Employees
 app.post('/api/auth/login', handleLogin);
+app.get('/api/auth/verify', handleVerifySession);
 app.get('/api/auth/setup-status', handleCheckSetup);
 app.post('/api/auth/setup', handleInitialSetup);
-app.get('/api/employees', handleGetEmployees);
-app.post('/api/employees', handleCreateEmployee);
+app.get('/api/employees', requireEmployeeAuth(['Admin']), handleGetEmployees);
+app.post('/api/employees', requireEmployeeAuth(['Admin']), handleCreateEmployee);
 
 // Sales & Invoices
-app.get('/api/sales', handleGetSales);
-app.post('/api/sales', handleCreateSale);
+app.get('/api/sales', requireEmployeeAuth(['Admin', 'Manager']), handleGetSales);
+app.post('/api/sales', requireEmployeeAuth(['Admin', 'Manager']), handleCreateSale);
 
-// Customers & Rewards
-app.get('/api/customers', handleGetCustomers);
-app.get('/api/customers/:id', handleGetCustomerById);
-app.post('/api/customers', handleCreateCustomer);
-app.patch('/api/customers/:id', handleUpdateCustomer);
-app.post('/api/customers/:id/adjust-balance', handleAdjustCustomerBalance);
+// Customers & Rewards (Admin & Manager only — blocked for Agent/Staff/Creator/Unauthenticated)
+app.get('/api/customers', requireEmployeeAuth(['Admin', 'Manager']), handleGetCustomers);
+app.get('/api/customers/:id', requireEmployeeAuth(['Admin', 'Manager']), handleGetCustomerById);
+app.post('/api/customers', requireEmployeeAuth(['Admin', 'Manager']), handleCreateCustomer);
+app.patch('/api/customers/:id', requireEmployeeAuth(['Admin', 'Manager']), handleUpdateCustomer);
+app.post('/api/customers/:id/adjust-balance', requireEmployeeAuth(['Admin', 'Manager']), handleAdjustCustomerBalance);
 
 // WishRite Creator Club (Influencers Phase 1 & 2)
-// Admin Management (Phase 1)
-app.get('/api/influencers', handleGetInfluencers);
-app.get('/api/influencers/:id', handleGetInfluencerById);
-app.post('/api/influencers', handleCreateInfluencer);
-app.put('/api/influencers/:id', handleUpdateInfluencer);
-app.patch('/api/influencers/:id/status', handleUpdateInfluencerStatus);
-app.delete('/api/influencers/:id', handleDeleteInfluencer);
-app.post('/api/influencers/:id/regenerate-profile-url', handleRegenerateProfileUrl);
+// Inventory Employee / Admin Management (Phase 1)
+app.get('/api/influencers', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGetInfluencers);
+app.get('/api/influencers/:id', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGetInfluencerById);
+app.post('/api/influencers', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleCreateInfluencer);
+app.put('/api/influencers/:id', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleUpdateInfluencer);
+app.patch('/api/influencers/:id/status', requireAdminAuth, handleUpdateInfluencerStatus);
+app.delete('/api/influencers/:id', requireEmployeeAuth(['Admin']), handleDeleteInfluencer);
+app.post('/api/influencers/:id/regenerate-profile-url', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleRegenerateProfileUrl);
 app.post('/api/influencers/:id/refresh-profile', handleRefreshInfluencerProfile);
 app.post('/api/admin/influencers/:id/refresh-profile', requireAdminAuth, handleRefreshInfluencerProfile);
 
-// Public Storefront, Attribution & Click Tracking (Phase 2)
+// Public Storefront, Attribution & Click Tracking (Phase 2 — Intentionally Public)
 app.get('/api/public/influencers/:slug', handleGetPublicInfluencer);
 app.get('/api/public/influencers/:slug/products', handleGetPublicInfluencerProducts);
 app.post('/api/public/influencers/:slug/click', handleTrackClick);
 app.post('/api/influencers/:id/click', handleTrackClick);
 
-// Creator Links, Analytics & Order Attributions (Phase 2)
-app.get('/api/influencers/:id/stats', handleGetInfluencerStatsEndpoint);
-app.get('/api/influencers/:id/links', handleGetInfluencerLinksEndpoint);
-app.post('/api/influencers/:id/links', handleCreateInfluencerLinkEndpoint);
-app.get('/api/influencers/:id/orders', handleGetInfluencerOrdersEndpoint);
-app.get('/api/influencers/:id/earnings', handleGetInfluencerEarningsEndpoint);
+// Creator Links, Analytics & Order Attributions (Internal Inventory Employees)
+app.get('/api/influencers/:id/stats', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGetInfluencerStatsEndpoint);
+app.get('/api/influencers/:id/links', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGetInfluencerLinksEndpoint);
+app.post('/api/influencers/:id/links', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleCreateInfluencerLinkEndpoint);
+app.get('/api/influencers/:id/orders', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGetInfluencerOrdersEndpoint);
+app.get('/api/influencers/:id/earnings', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), handleGetInfluencerEarningsEndpoint);
 
-// Orders & Status Reconciliation (Phase 2)
-app.post('/api/orders', handleCreateOrder);
-app.patch('/api/orders/:id/status', handleUpdateOrderStatus);
+// Orders & Status Reconciliation (Admin / Manager / Trusted Server Credentials Only)
+app.post('/api/orders', requireEmployeeAuth(['Admin', 'Manager']), handleCreateOrder);
+app.patch('/api/orders/:id/status', requireEmployeeAuth(['Admin', 'Manager']), handleUpdateOrderStatus);
 
 // WishRite Creator Club — Authenticated Creator Portal (Phase 3A)
 app.post('/api/creator/login', handleCreatorLogin);
@@ -543,7 +547,7 @@ app.get('/api/categories', async (req, res) => {
     }
 });
 
-app.post('/api/categories', async (req, res) => {
+app.post('/api/categories', requireEmployeeAuth(['Admin', 'Manager', 'Agent']), async (req, res) => {
     try {
         const { category_name, code_prefix } = req.body || {};
         if (!category_name) return res.status(400).json({ success: false, error: { message: 'Category name required' } });
@@ -568,7 +572,7 @@ app.get('/api/business-config', async (req, res) => {
     }
 });
 
-app.post('/api/business-config', async (req, res) => {
+app.post('/api/business-config', requireEmployeeAuth(['Admin']), async (req, res) => {
     try {
         const payload = { id: 1, ...(req.body || {}), updated_at: new Date().toISOString() };
         await dbInsert('business_config', payload).catch(async () => {
@@ -581,52 +585,167 @@ app.post('/api/business-config', async (req, res) => {
 });
 
 // ==============================================================================
-// GENERIC DATABASE PROXY (For auxiliary collections: customers, influencers, etc.)
+// GENERIC DATABASE PROXY (Authenticated & Role-Restricted Allowlist Only)
+// Sensitive tables (employees, promo_codes*, creator_*, influencer_*) are blocked.
 // ==============================================================================
 
-app.get('/api/db/:table', async (req, res) => {
+const DB_PROXY_POLICIES = {
+    inventory: {
+        GET: ['admin', 'manager', 'agent', 'staff'],
+        POST: ['admin', 'manager', 'agent'],
+        PATCH: ['admin', 'manager', 'agent'],
+        DELETE: ['admin', 'manager']
+    },
+    product_images: {
+        GET: ['admin', 'manager', 'agent', 'staff'],
+        POST: ['admin', 'manager', 'agent'],
+        PATCH: ['admin', 'manager', 'agent'],
+        DELETE: ['admin', 'manager']
+    },
+    ai_image_jobs: {
+        GET: ['admin', 'manager', 'agent', 'staff'],
+        POST: ['admin', 'manager', 'agent'],
+        PATCH: ['admin', 'manager', 'agent'],
+        DELETE: ['admin', 'manager']
+    },
+    occasion_settings: {
+        GET: ['admin', 'manager', 'agent', 'staff'],
+        POST: ['admin', 'manager', 'agent'],
+        PATCH: ['admin', 'manager', 'agent'],
+        DELETE: ['admin', 'manager']
+    },
+    occasion_inventory: {
+        GET: ['admin', 'manager', 'agent', 'staff'],
+        POST: ['admin', 'manager', 'agent'],
+        PATCH: ['admin', 'manager', 'agent'],
+        DELETE: ['admin', 'manager', 'agent']
+    },
+    occasion_product_images: {
+        GET: ['admin', 'manager', 'agent', 'staff'],
+        POST: ['admin', 'manager', 'agent'],
+        PATCH: ['admin', 'manager', 'agent'],
+        DELETE: ['admin', 'manager', 'agent']
+    },
+    customers: {
+        GET: ['admin', 'manager'],
+        POST: ['admin', 'manager'],
+        PATCH: ['admin', 'manager'],
+        DELETE: ['admin']
+    },
+    sales: {
+        GET: ['admin', 'manager'],
+        POST: ['admin', 'manager'],
+        PATCH: ['admin', 'manager'],
+        DELETE: ['admin']
+    },
+    business_config: {
+        GET: ['admin', 'manager', 'agent', 'staff'],
+        POST: ['admin'],
+        PATCH: ['admin'],
+        DELETE: []
+    },
+    orders: {
+        GET: ['admin', 'manager'],
+        POST: [],
+        PATCH: ['admin', 'manager'],
+        DELETE: []
+    }
+};
+
+async function requireDbProxyAccess(req, res, next) {
+    try {
+        const authCheck = await verifyEmployeeRequest(req);
+        if (!authCheck || !authCheck.isAuthorized) {
+            const status = authCheck?.status || 401;
+            return res.status(status).json({
+                success: false,
+                error: {
+                    code: authCheck?.code || 'AUTH_REQUIRED',
+                    message: authCheck?.message || 'Authentication required.'
+                }
+            });
+        }
+
+        const table = String(req.params?.table || '').trim().toLowerCase();
+        const method = String(req.method || 'GET').toUpperCase();
+        const policy = DB_PROXY_POLICIES[table];
+
+        if (!policy) {
+            return res.status(403).json({
+                success: false,
+                error: {
+                    code: 'TABLE_ACCESS_DENIED',
+                    message: `Direct database proxy access to '${table}' is forbidden.`
+                }
+            });
+        }
+
+        const allowedRoles = policy[method] || [];
+        const userRole = String(authCheck.role || '').trim().toLowerCase();
+        if (!allowedRoles.includes(userRole)) {
+            return res.status(403).json({
+                success: false,
+                error: {
+                    code: 'FORBIDDEN',
+                    message: `Role '${authCheck.role}' is not authorized to ${method} table '${table}'.`
+                }
+            });
+        }
+
+        req.employee = authCheck.user;
+        req.employeeRole = authCheck.role;
+        next();
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            error: { code: 'AUTH_INTERNAL_ERROR', message: 'Unable to authorize database proxy request.' }
+        });
+    }
+}
+
+app.get('/api/db/:table', requireDbProxyAccess, async (req, res) => {
     try {
         const { table } = req.params;
         const query = req.url.includes('?') ? req.url.split('?')[1] : '';
-        const data = await dbQuery(table, query);
+        const data = await dbQuery(table, query, { useAdmin: hasServerAdminCredential() });
         return res.json({ success: true, data });
     } catch (e) {
         return res.status(500).json({ success: false, error: { message: e.message } });
     }
 });
 
-app.post('/api/db/:table', async (req, res) => {
+app.post('/api/db/:table', requireDbProxyAccess, async (req, res) => {
     try {
         const { table } = req.params;
-        const result = await dbInsert(table, req.body);
+        const result = await dbInsert(table, req.body, { useAdmin: hasServerAdminCredential() });
         return res.status(201).json({ success: true, data: result.data });
     } catch (e) {
         return res.status(500).json({ success: false, error: { message: e.message } });
     }
 });
 
-app.patch('/api/db/:table', async (req, res) => {
+app.patch('/api/db/:table', requireDbProxyAccess, async (req, res) => {
     try {
         const { table } = req.params;
         const { filterKey, filterVal, ...payload } = req.body || {};
         if (!filterKey || filterVal === undefined) {
             return res.status(400).json({ success: false, error: { message: 'filterKey and filterVal required' } });
         }
-        const result = await dbUpdate(table, filterKey, filterVal, payload);
+        const result = await dbUpdate(table, filterKey, filterVal, payload, { useAdmin: hasServerAdminCredential() });
         return res.json({ success: true, data: result.data });
     } catch (e) {
         return res.status(500).json({ success: false, error: { message: e.message } });
     }
 });
 
-app.delete('/api/db/:table', async (req, res) => {
+app.delete('/api/db/:table', requireDbProxyAccess, async (req, res) => {
     try {
         const { table } = req.params;
         const { filterKey, filterVal } = req.query || {};
         if (!filterKey || filterVal === undefined) {
             return res.status(400).json({ success: false, error: { message: 'filterKey and filterVal required' } });
         }
-        await dbDelete(table, filterKey, filterVal);
+        await dbDelete(table, filterKey, filterVal, { useAdmin: hasServerAdminCredential() });
         return res.json({ success: true, message: 'Record deleted' });
     } catch (e) {
         return res.status(500).json({ success: false, error: { message: e.message } });

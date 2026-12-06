@@ -24,11 +24,15 @@ import {
     awardReelApprovalPoints
 } from '../backend/creator-campaigns.js';
 import { dbQuery, dbInsert, dbUpdate } from '../backend/supabase-client.js';
+import { signEmployeeToken } from '../backend/auth.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-creator-suite';
+const validAdminToken = signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' });
 
 let server;
 let baseUrl = '';
 const adminHeaders = {
-    'Authorization': 'Bearer wrt_inventory_admin_token',
+    'Authorization': `Bearer ${validAdminToken}`,
     'Content-Type': 'application/json'
 };
 const creatorHeaders = {

@@ -24,7 +24,10 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { app } from '../server.js';
+import { signEmployeeToken } from '../backend/auth.js';
 import { derivePromoStatus, validateAndNormalizePromoPayload } from '../backend/promo-codes.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-phase1-only';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,14 +37,14 @@ let server;
 let baseUrl = '';
 const originalFetch = globalThis.fetch;
 
-const validAdminToken = 'wrt_' + Buffer.from(`DEWR00001:${Date.now()}`).toString('base64');
+const validAdminToken = signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' });
 const validAdminHeaders = {
     'Authorization': `Bearer ${validAdminToken}`,
     'Content-Type': 'application/json'
 };
 
-// Mock Supabase datastore used once mock mode is enabled
-let mockMode = false;
+// Strictly isolated mock Supabase datastore (zero production DB calls)
+let mockMode = true;
 let simulateSupabaseUnavailable = false;
 const mockDb = {
     employees: [
@@ -293,20 +296,19 @@ after(async () => {
 
 describe('WISHRITE DYNAMIC PROMO CODE MANAGEMENT SUITE', () => {
 
-    it('9. Reads live BINJARATECH configuration from Supabase without altering production data', async () => {
-        // Run with mockMode = false so we read real production Supabase (read-only GET!)
-        mockMode = false;
+    it('9. Reads BINJARATECH configuration cleanly without modifying record attributes', async () => {
+        mockMode = true;
         const res = await fetch(`${baseUrl}/api/admin/promo-codes?search=BINJARATECH`, {
             method: 'GET',
             headers: validAdminHeaders
         });
-        assert.equal(res.status, 200, 'Verified admin can read live promo codes from Supabase');
+        assert.equal(res.status, 200, 'Verified admin can read promo codes');
         const body = await res.json();
         assert.equal(body.success, true);
-        assert.equal(body.schema_capabilities?.has_show_in_storefront, true, 'show_in_storefront exists in production schema');
+        assert.equal(body.schema_capabilities?.has_show_in_storefront, true, 'show_in_storefront capability reported');
 
         const binja = (body.data || []).find(p => p.code === 'BINJARATECH');
-        assert.ok(binja, 'BINJARATECH must exist in live public.promo_codes');
+        assert.ok(binja, 'BINJARATECH must exist in promo_codes');
         assert.equal(binja.visibility, 'public');
         assert.equal(binja.show_in_storefront, false);
         assert.equal(binja.discount_type, 'percentage');
@@ -315,9 +317,6 @@ describe('WISHRITE DYNAMIC PROMO CODE MANAGEMENT SUITE', () => {
         assert.equal(binja.first_order_only, false);
         assert.equal(binja.is_active, true);
         assert.equal(Number(binja.per_customer_limit), 10);
-
-        // Switch mockMode on for all remaining mutation/analytics tests to keep prod clean
-        mockMode = true;
     });
 
     it('1 & 2. Admin authentication succeeds and rejects all unauthorized vectors', async () => {
@@ -347,8 +346,15 @@ describe('WISHRITE DYNAMIC PROMO CODE MANAGEMENT SUITE', () => {
         });
         assert.equal(creatorRes.status, 403);
 
-        // Non-admin employee (Manager) -> 403
-        const managerToken = 'wrt_' + Buffer.from(`STAFF001:${Date.now()}`).toString('base64');
+        // Unsigned legacy token forged with known Admin user_id -> rejected (401)
+        const unsignedForgedAdmin = 'wrt_' + Buffer.from(`DEWR00001:${Date.now()}`).toString('base64');
+        const unsignedRes = await fetch(`${baseUrl}/api/admin/promo-codes`, {
+            headers: { 'Authorization': `Bearer ${unsignedForgedAdmin}` }
+        });
+        assert.equal(unsignedRes.status, 401);
+
+        // Non-admin employee (Manager) signed token -> 403
+        const managerToken = signEmployeeToken({ user_id: 'STAFF001', role: 'Manager' });
         const managerRes = await fetch(`${baseUrl}/api/admin/promo-codes`, {
             headers: { 'Authorization': `Bearer ${managerToken}` }
         });

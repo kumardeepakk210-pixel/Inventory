@@ -23,9 +23,9 @@
             try {
                 if (typeof localStorage !== 'undefined') {
                     if (cleanEndpoint.startsWith('/creator')) {
-                        token = localStorage.getItem('wishrite_creator_token') || localStorage.getItem('wishrite_token');
+                        token = localStorage.getItem('wishrite_creator_token');
                     } else {
-                        token = localStorage.getItem('wishrite_token') || localStorage.getItem('wishrite_creator_token');
+                        token = localStorage.getItem('wishrite_token');
                     }
                     const rawUser = localStorage.getItem('wishrite_user');
                     if (rawUser) user = JSON.parse(rawUser);
@@ -59,6 +59,12 @@
                     err.status = response.status;
                     err.code = data?.error?.code;
                     err.details = data;
+
+                    const isAuthFailure = response.status === 401 && !cleanEndpoint.startsWith('/auth/login') && !cleanEndpoint.startsWith('/creator');
+                    if (isAuthFailure && typeof window !== 'undefined' && typeof window.handleExpiredInventorySession === 'function') {
+                        window.handleExpiredInventorySession(errorMsg);
+                    }
+
                     throw err;
                 }
 
@@ -311,6 +317,10 @@
 
         async login(userId, pin) {
             return await this.post('/auth/login', { user_id: userId, pin });
+        }
+
+        async verifySession() {
+            return await this.get('/auth/verify');
         }
 
         async checkSetupStatus() {

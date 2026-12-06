@@ -17,6 +17,10 @@ import {
 } from '../backend/influencers.js';
 import { app } from '../server.js';
 import http from 'node:http';
+import { signEmployeeToken } from '../backend/auth.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-creator-suite';
+const adminHeaders = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' })}` };
 
 let server;
 let baseUrl = '';
@@ -115,7 +119,7 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
 
         const res = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify(payload)
         });
 
@@ -160,7 +164,7 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
 
         const res = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify(duplicatePayload)
         });
 
@@ -173,21 +177,21 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
     it('8. POST /api/influencers validates required name and handle', async () => {
         const noNameRes = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({ instagram_id: 'sample_handle' })
         });
         assert.equal(noNameRes.status, 400);
 
         const noHandleRes = await fetch(`${baseUrl}/api/influencers`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({ name: 'Sample Name' })
         });
         assert.equal(noHandleRes.status, 400);
     });
 
     it('9. GET /api/influencers returns creators list with live summary statistics', async () => {
-        const res = await fetch(`${baseUrl}/api/influencers`);
+        const res = await fetch(`${baseUrl}/api/influencers`, { headers: adminHeaders });
         assert.equal(res.status, 200);
         const body = await res.json();
         assert.equal(body.success, true);
@@ -207,25 +211,25 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
 
     it('10. GET /api/influencers/:id returns single creator by UUID, code, or slug', async () => {
         // By UUID
-        const resUuid = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}`);
+        const resUuid = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}`, { headers: adminHeaders });
         assert.equal(resUuid.status, 200);
         const bodyUuid = await resUuid.json();
         assert.equal(bodyUuid.data.id, createdInfluencerId);
 
         // By Influencer Code
-        const resCode = await fetch(`${baseUrl}/api/influencers/${createdInfluencerCode}`);
+        const resCode = await fetch(`${baseUrl}/api/influencers/${createdInfluencerCode}`, { headers: adminHeaders });
         assert.equal(resCode.status, 200);
         const bodyCode = await resCode.json();
         assert.equal(bodyCode.data.id, createdInfluencerId);
 
         // By Public Slug
-        const resSlug = await fetch(`${baseUrl}/api/influencers/${testHandle.toLowerCase()}`);
+        const resSlug = await fetch(`${baseUrl}/api/influencers/${testHandle.toLowerCase()}`, { headers: adminHeaders });
         assert.equal(resSlug.status, 200);
         const bodySlug = await resSlug.json();
         assert.equal(bodySlug.data.id, createdInfluencerId);
 
         // Unknown identifier returns 404
-        const resUnknown = await fetch(`${baseUrl}/api/influencers/non_existent_creator_xyz`);
+        const resUnknown = await fetch(`${baseUrl}/api/influencers/non_existent_creator_xyz`, { headers: adminHeaders });
         assert.equal(resUnknown.status, 404);
     });
 
@@ -240,7 +244,7 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
 
         const res = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify(updatePayload)
         });
 
@@ -257,7 +261,7 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
         // Transition to active
         const resActive = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}/status`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({ status: 'active' })
         });
         assert.equal(resActive.status, 200);
@@ -267,7 +271,7 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
         // Invalid status returns 400
         const resInvalid = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}/status`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({ status: 'invalid_status_value' })
         });
         assert.equal(resInvalid.status, 400);
@@ -275,7 +279,8 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
 
     it('13. POST /api/influencers/:id/regenerate-profile-url regenerates canonical URL', async () => {
         const res = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}/regenerate-profile-url`, {
-            method: 'POST'
+            method: 'POST',
+            headers: adminHeaders
         });
         assert.equal(res.status, 200);
         const body = await res.json();
@@ -285,12 +290,13 @@ describe('WishRite Creator Club — Phase 1 API Endpoints', () => {
 
     it('14. DELETE /api/influencers/:id removes creator', async () => {
         const res = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}`, {
-            method: 'DELETE'
+            method: 'DELETE',
+            headers: adminHeaders
         });
         assert.equal(res.status, 200);
 
         // Verification: subsequent GET returns 404
-        const checkRes = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}`);
+        const checkRes = await fetch(`${baseUrl}/api/influencers/${createdInfluencerId}`, { headers: adminHeaders });
         assert.equal(checkRes.status, 404);
     });
 });

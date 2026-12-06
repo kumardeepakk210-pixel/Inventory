@@ -35,11 +35,14 @@ import {
 } from '../backend/creator-inventory-sync.js';
 import { dbQuery, dbInsert, dbUpdate } from '../backend/supabase-client.js';
 import { creatorSessions, signCreatorSessionToken } from '../backend/creator.js';
+import { signEmployeeToken } from '../backend/auth.js';
+
+process.env.INVENTORY_AUTH_SECRET = process.env.INVENTORY_AUTH_SECRET || 'test-inventory-auth-secret-sync-suite';
 
 let server;
 let baseUrl = '';
 
-const validAdminToken = 'wrt_' + Buffer.from(`DEWR00001:${Date.now()}`).toString('base64');
+const validAdminToken = signEmployeeToken({ user_id: 'DEWR00001', role: 'Admin' });
 const adminHeaders = {
     'Authorization': `Bearer ${validAdminToken}`,
     'Content-Type': 'application/json'
